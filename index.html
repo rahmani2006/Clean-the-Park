@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Clean the Park! 🌳🗑️</title>
+<style>
+  :root{
+    --fg:#ffffff;
+    --shadow: rgba(0,0,0,.35);
+  }
+  html,body{
+    height:100%;
+    margin:0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, "Noto Sans", sans-serif;
+    color: var(--fg);
+    overflow:hidden;
+  }
+  /* پس‌زمینه پارک با گرادیان */
+  .park {
+    position:relative;
+    height:100%;
+    width:100%;
+    background: linear-gradient(160deg, #49c5b6 0%, #58d68d 40%, #2e86c1 100%);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  /* یک لایه برای جلوه بوکه */
+  .park:before, .park:after{
+    content:"";
+    position:absolute;
+    inset:-20%;
+    background:
+      radial-gradient(120px 120px at 20% 30%, rgba(255,255,255,.08), transparent 60%),
+      radial-gradient(160px 160px at 80% 20%, rgba(255,255,255,.06), transparent 60%),
+      radial-gradient(140px 140px at 30% 80%, rgba(255,255,255,.06), transparent 60%),
+      radial-gradient(200px 200px at 70% 70%, rgba(255,255,255,.05), transparent 60%);
+    filter: blur(2px);
+    pointer-events:none;
+  }
+
+  h1{
+    position:absolute;
+    top:16px;
+    left:16px;
+    margin:0;
+    font-weight:800;
+    text-shadow: 0 2px 6px var(--shadow);
+    letter-spacing:.2px;
+  }
+
+  #hud {
+    position:absolute;
+    top:70px;
+    left:16px;
+    display:flex;
+    gap:8px;
+    flex-wrap:wrap;
+  }
+  .pill{
+    background: rgba(0,0,0,.25);
+    border:1px solid rgba(255,255,255,.25);
+    backdrop-filter: blur(6px);
+    padding:8px 12px;
+    border-radius:999px;
+    box-shadow: 0 4px 14px var(--shadow);
+    font-weight:600;
+  }
+
+  #message {
+    position:absolute;
+    top:118px;
+    left:16px;
+    max-width: min(560px, 70vw);
+    padding:10px 14px;
+    background: rgba(0,0,0,.22);
+    border:1px solid rgba(255,255,255,.25);
+    border-radius:14px;
+    box-shadow: 0 6px 18px var(--shadow);
+    text-shadow: 0 1px 4px var(--shadow);
+  }
+
+  /* سطل زباله */
+  #bin{
+    position:absolute;
+    right:20px;
+    bottom:20px;
+    width:120px;
+    height:120px;
+    border-radius:18px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:56px;
+    background: rgba(0,0,0,.22);
+    border: 1px solid rgba(255,255,255,.28);
+    backdrop-filter: blur(6px);
+    box-shadow: 0 10px 24px var(--shadow);
+    user-select:none;
+    transition: transform .12s ease;
+  }
+  #bin.bump{
+    transform: scale(1.07);
+  }
+
+  /* آیتم‌های زباله */
+  .trash{
+    position:absolute;
+    user-select:none;
+    cursor:grab;
+    transition: transform .12s ease, opacity .2s ease;
+    will-change: transform, left, top;
+    filter: drop-shadow(0 4px 10px rgba(0,0,0,.35));
+  }
+  .trash:active { cursor:grabbing; }
+
+  /* ویگل (لرزش خفیف) */
+  @keyframes wiggle {
+    0% { transform: translate(0,0) rotate(0deg); }
+    25%{ transform: translate(1px,-1px) rotate(-2deg); }
+    50%{ transform: translate(-1px,1px) rotate(2deg); }
+    75%{ transform: translate(1px,1px) rotate(-1deg); }
+    100%{ transform: translate(0,0) rotate(0deg); }
+  }
+  .wiggle { animation: wiggle .8s infinite ease-in-out; }
+
+  /* پنجه‌ی گربه */
+  #paw{
+    position:absolute;
+    font-size:64px;
+    opacity:0;
+    transform: scale(.6) rotate(-12deg);
+    transition: opacity .25s ease, transform .25s ease;
+    pointer-events:none;
+    filter: drop-shadow(0 6px 16px rgba(0,0,0,.45));
+  }
+  #paw.show{
+    opacity:1;
+    transform: scale(1) rotate(-4deg);
+  }
+
+  /* راهنما برای شروع موسیقی */
+  #tapToStart{
+    position:absolute;
+    bottom:160px;
+    left:50%;
+    transform:translateX(-50%);
+    background: rgba(0,0,0,.28);
+    border:1px solid rgba(255,255,255,.3);
+    padding:10px 14px;
+    border-radius:12px;
+    box-shadow: 0 8px 20px var(--shadow);
+  }
+</style>
+</head>
+<body>
+  <div class="park" id="park">
+    <h1>Clean the Park! 🌳🗑️</h1>
+
+    <div id="hud">
+      <div id="level" class="pill">Level: 1</div>
+      <div id="score" class="pill">Recycled: 0 / 0</div>
+    </div>
+
+    <div id="message">Drag the trash into the bin. Items may try to escape! Click once to start music. 🎵</div>
+
+    <div id="bin" aria-label="trash bin">🗑️</div>
+    <div id="paw">🐾</div>
+
+    <div id="tapToStart">Click / Tap anywhere to start music</div>
+  </div>
+
+<script>
+(function(){
+  // ------------------ State ------------------
+  const park = document.getElementById('park');
+  const bin  = document.getElementById('bin');
+  const levelEl = document.getElementById('level');
+  const scoreEl = document.getElementById('score');
+  const messageEl = document.getElementById('message');
+  const paw = document.getElementById('paw');
+  const tapToStart = document.getElementById('tapToStart');
+
+  let level = 1;
+  let trashCount = 3;
+  let recycled = 0;
+  let trashElems = [];
+  let isDragging = false;
+  let dragTarget = null;
+  let dragOffset = {x:0, y:0};
+  let mousePos = {x: window.innerWidth/2, y: window.innerHeight/2};
+  let musicStarted = false;
+  let rafId;
+
+  const trashTypes = ["🍌","🍕","💩","🥑","🤡"];
+  const bounds = () => park.getBoundingClientRect();
+  const rand = (min,max) => Math.random()*(max-min)+min;
+  const clamp = (v,min,max)=> Math.max(min, Math.min(max,v));
+
+  // ------------------ Audio (WebAudio, بدون فایل خارجی) ------------------
+  let audioCtx;
+  function ensureAudio(){
+    if (musicStarted) return;
+    musicStarted = true;
+    tapToStart.style.display = 'none';
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    // موسیقی پس‌زمینه ساده (آرپژ ملایم)
+    const baseFreq = 220; // A3
+    const pattern = [0, 5, 7, 12, 7, 5]; // درجات
+    let idx = 0;
+    setInterval(()=>{
+      if (audioCtx.state !== 'running') return;
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      const now = audioCtx.currentTime;
+      const f = baseFreq * Math.pow(2, pattern[idx % pattern.length]/12);
+      o.frequency.value = f;
+      o.type = 'sine';
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.06, now+0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, now+0.35);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(now);
+      o.stop(now+0.4);
+      idx++;
+    }, 450);
+  }
+
+  function playCatch(){
+    if(!audioCtx) return;
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    const now = audioCtx.currentTime;
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(640, now);
+    o.frequency.exponentialRampToValueAtTime(1200, now+0.08);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.14, now+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, now+0.18);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(now);
+    o.stop(now+0.2);
+  }
+
+  // ------------------ UI ------------------
+  function setMessage(txt){
+    messageEl.textContent = txt;
+  }
+  function updateHud(){
+    levelEl.textContent = `Level: ${level}`;
+    scoreEl.textContent = `Recycled: ${recycled} / ${trashCount}`;
+  }
+
+  // ------------------ Spawn Trash ------------------
+  function createTrash(num){
+    const rect = bounds();
+    for(let i=0;i<num;i++){
+      const el = document.createElement('div');
+      el.className = 'trash wiggle';
+      el.textContent = trashTypes[Math.floor(Math.random()*trashTypes.length)];
+      // اندازه کوچکتر در سطوح بالاتر
+      const base = rand(28, 44);
+      const size = Math.max(20, base - level*2);
+      el.style.fontSize = `${size}px`;
+
+      // موقعیت تصادفی، دور از سطل
+      const pad = 20;
+      let x = rand(rect.left+pad, rect.right-pad-40);
+      let y = rand(rect.top+pad+120, rect.bottom-pad-140);
+      // دورکردن از سطل
+      const binRect = bin.getBoundingClientRect();
+      const dx = (binRect.left+binRect.width/2) - x;
+      const dy = (binRect.top+binRect.height/2) - y;
+      const d2 = Math.hypot(dx,dy);
+      if (d2 < 220) { x -= dx*0.6; y -= dy*0.6; }
+
+      el.style.left = `${x - rect.left}px`;
+      el.style.top  = `${y - rect.top }px`;
+
+      // سرعت فرار بر اساس سطح
+      el.dataset.speed = (1 + level*0.25).toFixed(2);
+      el.dataset.caught = "0";
+
+      // رویدادها
+      el.addEventListener('pointerdown', onPointerDown);
+      park.appendChild(el);
+      trashElems.push(el);
+    }
+    updateHud();
+  }
+
+  // ------------------ Drag & Drop ------------------
+  function onPointerDown(e){
+    ensureAudio();
+    isDragging = true;
+    dragTarget = e.currentTarget;
+    dragTarget.classList.remove('wiggle');
+    dragTarget.setPointerCapture(e.pointerId);
+
+    const rect = dragTarget.getBoundingClientRect();
+    dragOffset.x = e.clientX - rect.left;
+    dragOffset.y = e.clientY - rect.top;
+
+    document.addEventListener('pointermove', onPointerMove);
+    document.addEventListener('pointerup', onPointerUp);
+  }
+
+  function onPointerMove(e){
+    mousePos.x = e.clientX;
+    mousePos.y = e.clientY;
+    if(!isDragging || !dragTarget) return;
+    const pRect = bounds();
+    const x = clamp(e.clientX - pRect.left - dragOffset.x, 0, pRect.width-10);
+    const y = clamp(e.clientY - pRect.top  - dragOffset.y, 0, pRect.height-10);
+    dragTarget.style.left = `${x}px`;
+    dragTarget.style.top  = `${y}px`;
+  }
+
+  function isOverBin(el){
+    const r1 = el.getBoundingClientRect();
+    const r2 = bin.getBoundingClientRect();
+    const cx = r1.left + r1.width/2;
+    const cy = r1.top + r1.height/2;
+    return (cx>r2.left && cx<r2.right && cy>r2.top && cy<r2.bottom);
+  }
+
+  function onPointerUp(e){
+    if(!dragTarget) return;
+    if (isOverBin(dragTarget)){
+      // گرفتن و حذف
+      playCatch();
+      bin.classList.add('bump');
+      setTimeout(()=>bin.classList.remove('bump'), 140);
+      dragTarget.style.opacity = '0';
+      setTimeout(()=>{
+        dragTarget.remove();
+        trashElems = trashElems.filter(t => t!==dragTarget);
+        recycled++;
+        updateHud();
+        if (recycled >= trashCount){
+          levelUp();
+        } else {
+          setMessage(`Great! ${recycled}/${trashCount} recycled. Keep going!`);
+        }
+      }, 120);
+    } else {
+      dragTarget.classList.add('wiggle');
+    }
+
+    isDragging = false;
+    dragTarget.releasePointerCapture(e.pointerId);
+    dragTarget = null;
+    document.removeEventListener('pointermove', onPointerMove);
+    document.removeEventListener('pointerup', onPointerUp);
+  }
+
+  // ------------------ Escape & Chaos ------------------
+  function step(){
+    // فرار از ماوس و وِیگل
+    const pRect = bounds();
+    trashElems.forEach(el=>{
+      if (el.dataset.caught === "1") return;
+      const speed = parseFloat(el.dataset.speed || "1");
+      const r = el.getBoundingClientRect();
+      const cx = r.left + r.width/2;
+      const cy = r.top + r.height/2;
+      const dist = Math.hypot(mousePos.x - cx, mousePos.y - cy);
+      // اگر ماوس نزدیک شد، فرار کن
+      const fearRadius = 120 + level*8;
+      if (dist < fearRadius){
+        const vx = (cx - mousePos.x) / (dist||1);
+        const vy = (cy - mousePos.y) / (dist||1);
+        const step = 2.2 * speed;
+        let nx = (r.left - pRect.left) + vx*step;
+        let ny = (r.top  - pRect.top ) + vy*step;
+        nx = clamp(nx, 0, pRect.width - r.width);
+        ny = clamp(ny, 0, pRect.height - r.height);
+        el.style.left = `${nx}px`;
+        el.style.top  = `${ny}px`;
+      }
+    });
+
+    // هر چند ثانیه یک‌بار پنجه‌ی گربه ظاهر شود و جای آیتم‌ها را به‌هم بزند
+    if (Math.random() < 0.006){
+      showPawAndShuffle();
+    }
+
+    rafId = requestAnimationFrame(step);
+  }
+
+  function showPawAndShuffle(){
+    const pRect = bounds();
+    const px = rand(40, pRect.width-40);
+    const py = rand(100, pRect.height-140);
+    paw.style.left = `${px}px`;
+    paw.style.top  = `${py}px`;
+    paw.classList.add('show');
+    setTimeout(()=> paw.classList.remove('show'), 420);
+
+    // جابجا کردن تصادفی مختصر
+    trashElems.forEach(el=>{
+      const r = el.getBoundingClientRect();
+      let nx = (r.left - pRect.left) + rand(-30, 30);
+      let ny = (r.top  - pRect.top ) + rand(-24, 24);
+      nx = clamp(nx, 0, pRect.width - r.width);
+      ny = clamp(ny, 0, pRect.height - r.height);
+      el.style.left = `${nx}px`;
+      el.style.top  = `${ny}px`;
+    });
+  }
+
+  // ------------------ Leveling ------------------
+  function levelUp(){
+    level++;
+    trashCount = Math.min(3 + (level-1)*2, 40); // افزایش تدریجی تعداد
+    recycled = 0;
+    updateHud();
+    setMessage(`Level up! New trash incoming... (Level ${level})`);
+    // اندکی تأخیر برای حس بهتر
+    setTimeout(()=> createTrash(trashCount), 600);
+  }
+
+  // ------------------ Init ------------------
+  function init(){
+    recycled = 0;
+    level = 1;
+    trashCount = 3;
+    setMessage('Drag trash into the bin. Items will try to escape. Good luck!');
+    updateHud();
+    createTrash(trashCount);
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(step);
+  }
+
+  // شروع موسیقی با اولین کلیک
+  window.addEventListener('pointerdown', ensureAudio, {once:false});
+
+  // ثبت موقعیت ماوس برای منطق فرار
+  window.addEventListener('pointermove', (e)=>{
+    mousePos.x = e.clientX;
+    mousePos.y = e.clientY;
+  });
+
+  // شروع بازی
+  init();
+
+  // واکنش به تغییر اندازه
+  window.addEventListener('resize', ()=>{
+    // چیزی برای جابه‌جایی ضروری نیست؛ منطق کلمپ از خروج جلوگیری می‌کند
+  });
+
+})();
+</script>
+</body>
+</html>
